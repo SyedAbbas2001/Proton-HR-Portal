@@ -4,10 +4,13 @@ import { usePathname } from "next/navigation";
 import { useRouter } from "nextjs-toploader/app"; // same as next/navigation, but also shows the top progress bar
 import { LogOut } from "lucide-react";
 import { NAV } from "@/lib/nav";
+import useAccount from "./useAccount";
+import { initials } from "@/lib/utils";
 
 export default function Sidebar({ open, onClose }) {
   const pathname = usePathname();
   const router = useRouter();
+  const account = useAccount();
 
   async function logout() {
     await fetch("/api/logout", { method: "POST" });
@@ -43,10 +46,10 @@ export default function Sidebar({ open, onClose }) {
         </nav>
 
         <div className="sidebar-user">
-          <div className="avatar">HR</div>
+          <div className="avatar">{account ? initials(account.name) : "··"}</div>
           <div className="sidebar-user-info">
-            <b>HR Admin</b>
-            <span>Signed in</span>
+            <b>{account?.name || "Loading..."}</b>
+            <span>{account ? (account.role === "admin" ? "Administrator" : "HR") : " "}</span>
           </div>
           <button className="icon-btn" onClick={logout} title="Log out" aria-label="Log out">
             <LogOut size={18} />

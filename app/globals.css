@@ -313,3 +313,15 @@ button { font-family: inherit; }
   100% { background-position: 0 50%; }
 }
 @media (prefers-reduced-motion: reduce) { .skeleton { animation: none; } }
+
+/* ---------------- Password inputs ---------------- */
+.input-wrap { position: relative; }
+.input-wrap .field { padding-right: 44px; }
+.input-toggle {
+  position: absolute; right: 6px; top: 50%; transform: translateY(-50%);
+  background: transparent; border: 0; padding: 8px; border-radius: 8px; color: var(--muted); cursor: pointer; display: grid; place-items: center;
+}
+.input-toggle:hover { background: var(--bg); color: var(--text); }
+.pw-checks { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 4px; }
+.pw-checks li { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--muted); }
+.pw-checks li.ok { color: var(--success); }

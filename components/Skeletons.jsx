@@ -154,3 +154,32 @@ export function FormPageSkeleton({ title = "Employee", back = { href: "/employee
     </>
   );
 }
+
+export function SettingsPageSkeleton() {
+  return (
+    <>
+      <PageHeader title="Settings" description="Your account and password." />
+      <div className="profile-grid" style={{ marginTop: 0 }}>
+        <div className="card">
+          <div className="card-header"><Sk w={90} /></div>
+          <div className="card-body" style={{ display: "grid", gap: 20 }}>
+            <div className="profile-head">
+              <Sk w={64} h={64} r={999} />
+              <div style={{ display: "grid", gap: 8 }}><Sk w={160} h={18} /><Sk w={90} h={12} /></div>
+            </div>
+            <div className="info-grid">
+              {[0, 1, 2].map((i) => (<div key={i} style={{ display: "grid", gap: 8 }}><Sk w={80} h={10} /><Sk w={150} /></div>))}
+            </div>
+          </div>
+        </div>
+        <div className="card">
+          <div className="card-header"><div style={{ display: "grid", gap: 8 }}><Sk w={140} /><Sk w={260} h={10} /></div></div>
+          <div className="card-body" style={{ display: "grid", gap: 16 }}>
+            {[0, 1, 2].map((i) => (<div key={i} style={{ display: "grid", gap: 8 }}><Sk w={120} h={12} /><Sk h={42} r={10} /></div>))}
+            <Sk w={150} h={40} r={10} />
+          </div>
+        </div>
+      </div>
+    </>
+  );
+}

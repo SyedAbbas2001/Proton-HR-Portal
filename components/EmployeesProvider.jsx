@@ -16,7 +16,8 @@ export function EmployeesProvider({ children }) {
   const reload = useCallback(async () => {
     try {
       const res = await fetch("/api/employees");
-      if (res.status === 401) return router.push("/login"); // session expired
+      if (res.status === 401) return router.push("/login"); // session expired or signed out elsewhere
+      if (res.status === 403) return router.push("/change-password"); // must set a new password first
       if (!res.ok) throw new Error("bad response");
       setEmployees(await res.json());
       setLoaded(true);

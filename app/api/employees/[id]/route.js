@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { getSessionUser, unauthorized } from "@/lib/session";
 import { connectDB } from "@/lib/db";
 import Employee from "@/models/Employee";
 import { cleanEmployee, checkJoiningDate, isValidId } from "@/lib/employee";
@@ -7,6 +8,7 @@ const notFound = () => NextResponse.json({ error: "Employee not found" }, { stat
 
 // In Next.js 15, params is a Promise, so we await it
 export async function GET(req, { params }) {
+  if (!(await getSessionUser())) return unauthorized(); // login + still-active check
   const { id } = await params;
   if (!isValidId(id)) return notFound();
   await connectDB();
@@ -16,6 +18,7 @@ export async function GET(req, { params }) {
 
 // Edit an employee (personal, job and emergency contact details)
 export async function PUT(req, { params }) {
+  if (!(await getSessionUser())) return unauthorized(); // login + still-active check
   try {
     const { id } = await params;
     if (!isValidId(id)) return notFound();
@@ -51,6 +54,7 @@ export async function PUT(req, { params }) {
 
 // Mark a resigned employee as active again (clears the last working date)
 export async function PATCH(req, { params }) {
+  if (!(await getSessionUser())) return unauthorized(); // login + still-active check
   const { id } = await params;
   if (!isValidId(id)) return notFound();
   await connectDB();
@@ -69,6 +73,7 @@ export async function PATCH(req, { params }) {
 }
 
 export async function DELETE(req, { params }) {
+  if (!(await getSessionUser())) return unauthorized(); // login + still-active check
   const { id } = await params;
   if (!isValidId(id)) return notFound();
   await connectDB();

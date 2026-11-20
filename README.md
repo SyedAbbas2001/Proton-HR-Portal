@@ -26,21 +26,7 @@ cp .env.example .env.local
 Open `.env.local` and fill in the values:
 
 | Variable | What it is |
-|---|---|
-| `MONGODB_URI` | The connection string from above |
-| `HR_USERNAME` / `HR_PASSWORD` | The HR login. **Use a strong password** |
-| `AUTH_SECRET` | Long random text. Generate with: `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"` |
-| `COMPANY_NAME` | Name in the letter header (default: Proton Effect) |
-| `HR_SIGNATORY` | Name/designation under the signature on the letter |
-
-### Step 3: Run it
-```bash
-npm install
-npm run dev
-```
-Open http://localhost:3000, sign in, and add your first employee.
-
----
+|---
 
 ## 2. How it works
 
@@ -48,8 +34,8 @@ Open http://localhost:3000, sign in, and add your first employee.
 Browser (login) --> middleware.js (cookie check) --> page / API
 ```
 
-1. **Login:** `/login` sends the username and password to `/api/login`. If correct, a signed cookie (`hr_session`, valid for 8 hours) is set.
-2. **middleware.js** checks the cookie before every request. Without it, pages redirect to `/login` and APIs return `401`. So **nobody can see data without logging in**.
+1. **Login:** `/login` sends the username and password to `/api/login`. The server looks the user up in the database and checks the password against its **bcrypt hash** (the real password is never stored). If correct, a signed `httpOnly` cookie (`hr_session`, 8 hours) is set.
+2. **Two gates:** `middleware.js` checks the cookie before every request (pages redirect to `/login`, APIs return `401`). Every employee API **also** re-checks the user in the database (`lib/session.js`), so a deactivated user or a session from before a password change stops working immediately.
 3. **Dashboard layout:** every page inside `app/(dashboard)/` is wrapped by the sidebar and top bar (`components/DashboardShell.jsx`). `/login` lives outside that folder, so it has no sidebar.
 4. **Pages:**
    - `/dashboard`: totals, headcount by department, recent hires, work anniversaries
@@ -81,21 +67,29 @@ Browser (login) --> middleware.js (cookie check) --> page / API
 middleware.js                         login guard
 lib/nav.js                            sidebar menu (add new modules here)
 lib/db.js                             MongoDB connection (cached)
-lib/auth.js                           create / verify the login token
+lib/auth.js                           create / verify the login token + cookie helpers
+lib/session.js                        who is logged in (checks the database)
+lib/lockout.js                        failed-attempt counter and 15 minute lock
+lib/passwordPolicy.mjs                the password rules (server, form and seed script all use it)
 lib/duration.js                       years-months calculation + date formatting
 lib/employee.js                       clean form data + date validation
 lib/letter.js                         experience letter PDF design and text   <-- edit here to change the letter
 lib/utils.js                          small helpers (initials, downloads...)
 models/Employee.js                    employee fields (schema)                <-- add new fields here
+models/User.js, userSchema.mjs        user accounts (hashed password, role, lock, session version)
+scripts/seed.mjs                      `npm run seed`: first admin / password reset
 app/layout.jsx                        root layout + Inter font
 app/globals.css                       design system (colors and components, see :root at the top)
 app/login/page.jsx                    login page (no sidebar)
+app/change-password/page.jsx          forced password change after the first login
+app/(dashboard)/settings/             account details + change password
 app/(dashboard)/layout.jsx            wraps pages with sidebar + top bar
 app/(dashboard)/dashboard/            dashboard page
 app/(dashboard)/employees/            table, profile, add and edit pages
 app/(dashboard)/letters/              experience letters page (employee list + generate)
 app/(dashboard)/**/loading.jsx        page skeletons shown while a page loads
 app/api/login, logout                 login / logout
+app/api/account/me, password          who am I / change my password
 app/api/employees/route.js            GET list, POST add
 app/api/employees/[id]/route.js       GET, PUT (edit), PATCH (mark active), DELETE
 app/api/employees/[id]/experience-letter/route.js   POST: generates the PDF
@@ -148,7 +142,20 @@ The sidebar, top bar title, login protection and layout all work automatically. 
 
 ## 6. Things to keep in mind
 
-- **Security:** this app stores CNIC numbers, phone numbers and emergency contacts. Always run it over HTTPS (Vercel does this for you) and don't share `HR_PASSWORD`. There is currently one shared admin account; if several HR people need their own logins, the next step is NextAuth or a users collection.
+- **Security: what is built in**
+  - Passwords are stored only as **bcrypt hashes** (cost 12). Nobody, including you, can read them back.
+  - **Lockout:** 5 wrong passwords in a row lock the account for 15 minutes (the same applies to guessing the "current password" in Settings).
+  - **Same error for wrong username and wrong password**, and equal response time, so attackers can't find out which usernames exist.
+  - **Forced password change** on first login with the seeded/temporary password.
+  - **Password rules:** at least 10 characters, a letter and a number, not your username, not a common password.
+  - **Changing the password signs out every other browser** (the current one stays signed in).
+  - Session cookie is `httpOnly`, `sameSite=lax` and `secure` in production. Security headers (frame blocking, nosniff, HSTS...) are set in `next.config.mjs`.
+- **Security: what is still your job**
+  - Always use HTTPS (Vercel does this for you). Keep `AUTH_SECRET` and `MONGODB_URI` private, and never commit `.env.local`.
+  - The portal stores CNIC numbers, phone numbers and emergency contacts. Limit who has the admin password and the Atlas login.
+  - Changing `AUTH_SECRET` signs everybody out (use this if a cookie ever leaks).
+  - `scripts/seed.mjs` also works as the "forgot password" recovery, so whoever can run it against your database can take over the admin account. Treat access to `.env.local` accordingly.
+  - There is one role (`admin`) for now. The `role` and `active` fields already exist in the user model, so a Users page (add HR staff, deactivate leavers) can be added later.
 - **Non-Latin names on the letter:** the built-in PDF fonts only support English (Latin) characters, so Urdu characters won't appear on the letter (accented names like "Zoë" are printed as "Zoe"). To support Urdu names you need to embed a Unicode font (with `@pdf-lib/fontkit`).
 - **Backups:** the Atlas free tier has no automatic backups. Export important data from time to time.
 - **Logo/signature on the letter:** the letter is text-only for now. A logo or signature image can be added in `lib/letter.js` with `pdf.embedPng(...)`. On Vercel it's best to embed the image in the code (base64) or fetch it from a URL.

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { getSessionUser, unauthorized } from "@/lib/session";
 import { connectDB } from "@/lib/db";
 import Employee from "@/models/Employee";
 import { isValidId } from "@/lib/employee";
@@ -11,6 +12,7 @@ const fail = (error, status) => NextResponse.json({ error }, { status });
 //  - "left":    the letter uses the given last working date.
 //               If markResigned is true we also save it on the employee.
 export async function POST(req, { params }) {
+  if (!(await getSessionUser())) return unauthorized(); // login + still-active check
   const { id } = await params;
   if (!isValidId(id)) return fail("Employee not found", 404);
 
