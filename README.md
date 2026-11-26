@@ -124,9 +124,14 @@ The sidebar, top bar title, login protection and layout all work automatically. 
 
 ## 4. Customizing
 
+<<<<<<< HEAD
 - **Colors:** in `app/globals.css` under `:root` (e.g. `--brand` for the orange accent, `--ink` for the sidebar). Letter colors (`ORANGE`, `NAVY`) are at the top of `lib/letterhead.js`; there each channel is the hex value divided by 255.
 - **Letter text:** the `paragraphs.push(...)` lines in `lib/letter.js`.
 - **Letter design (letterhead):** the header (orange band, navy strip, PROTON / EFFECT logo) is in `lib/letterhead.js`. It was redrawn as vector shapes from the supplied design, so it stays sharp when printed. The logo word "PROTON" was traced from a small screenshot, so it is a close copy, not the original artwork. If you get the official logo as an SVG or a large PNG, send it and the logo part can be replaced with the real file. Page layout (title position, margins, signature) is in `lib/letter.js`.
+=======
+- **Colors:** in `app/globals.css` under `:root` (e.g. `--brand` for the orange accent, `--ink` for the sidebar). Letter colors are at the top of `lib/letter.js` (`BRAND`, `NAVY`, `TEAL`); there each channel is between 0 and 1 (divide the hex value by 255).
+- **Letter text:** the `paragraphs.push(...)` lines in `lib/letter.js`.
+>>>>>>> origin/main
 - **New field** (e.g. blood group): add it to `models/Employee.js`, then to `FIELDS` in `lib/employee.js`, then add an input in `components/EmployeeForm.jsx`.
 - **Font:** Inter is loaded with `next/font` in `app/layout.jsx`. Swap it for any other Google font there.
 
@@ -160,4 +165,8 @@ The sidebar, top bar title, login protection and layout all work automatically. 
   - There is one role (`admin`) for now. The `role` and `active` fields already exist in the user model, so a Users page (add HR staff, deactivate leavers) can be added later.
 - **Non-Latin names on the letter:** the built-in PDF fonts only support English (Latin) characters, so Urdu characters won't appear on the letter (accented names like "Zoë" are printed as "Zoe"). To support Urdu names you need to embed a Unicode font (with `@pdf-lib/fontkit`).
 - **Backups:** the Atlas free tier has no automatic backups. Export important data from time to time.
+<<<<<<< HEAD
 - **Signature image / stamp on the letter:** not added yet (the signature is a line with the signatory's name). A signature or stamp PNG can be placed in `lib/letter.js` with `pdf.embedPng(...)`.
+=======
+- **Logo/signature on the letter:** the letter is text-only for now. A logo or signature image can be added in `lib/letter.js` with `pdf.embedPng(...)`. On Vercel it's best to embed the image in the code (base64) or fetch it from a URL.
+>>>>>>> origin/main
