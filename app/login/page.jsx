@@ -33,7 +33,7 @@ export default function LoginPage() {
       <form className="login-form" onSubmit={submit}>
         <div>
           <h1>Sign in</h1>
-          <p className="muted">For the HR team only.</p>
+          <p className="muted">For the HR team.</p>
         </div>
         <div>
           <label className="label">Username</label>

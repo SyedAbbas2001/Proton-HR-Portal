@@ -24,10 +24,14 @@ export default function Sidebar({ open, onClose }) {
     <>
       {open && <div className="sidebar-overlay" onClick={onClose} />}
       <aside className={`sidebar ${open ? "open" : ""}`}>
-        <div className="sidebar-brand">
-          <div className="brand-mark">P</div>
+        <div className="sidebar-brand" style={{ display:"block"}}>
+          <div style={{ display:"flex", alignItems:"center", gap: 10}}>
+           <div className="brand-mark">P</div>
+           <img src="https://proton-effect-website.vercel.app/assets/images/ProtonEffect%20logo.png" alt="Logo" style={{ width: 120, height: 35 }} />
+          </div>
+         
+          <br/>
           <div>
-            <div className="brand-name">Proton Effect</div>
             <div className="brand-sub">HR Portal</div>
           </div>
         </div>
