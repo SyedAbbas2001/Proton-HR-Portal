@@ -42,8 +42,8 @@ export default function LettersPage() {
   return (
     <>
       <PageHeader
-        title="Experience letters"
-        description="Pick an employee to generate an experience letter as a PDF."
+        title="Letters"
+        description="Pick an employee and create an experience letter or a termination letter. Preview it, then download the PDF."
       />
 
       <div className="card">
@@ -56,6 +56,7 @@ export default function LettersPage() {
             <option value="all">All statuses</option>
             <option value="active">Active</option>
             <option value="resigned">Resigned</option>
+            <option value="terminated">Terminated</option>
           </select>
         </div>
 

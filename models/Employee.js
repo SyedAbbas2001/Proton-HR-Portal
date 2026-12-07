@@ -11,7 +11,8 @@ const EmployeeSchema = new mongoose.Schema(
     address: String,
     joiningDate: { type: Date, required: [true, "Joining date is required"] }, // the experience letter is generated from this
     lastWorkingDate: Date, // filled in when the employee resigns
-    status: { type: String, enum: ["active", "resigned"], default: "active" },
+    // active = working here, resigned = left by choice, terminated = company ended the employment
+    status: { type: String, enum: ["active", "resigned", "terminated"], default: "active" },
     emergencyContact: {
       name: String,
       relation: String,

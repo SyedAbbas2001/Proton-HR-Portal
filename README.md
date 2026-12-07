@@ -1,6 +1,6 @@
 # Proton Effect HR Portal
 
-Keep employee records, emergency contacts and joining dates in one place, and generate an **experience letter (PDF)** automatically from the date of joining.
+Keep employee records, emergency contacts and joining dates in one place, and generate **experience letters and termination letters (PDF)** in the company letter format.
 
 **Stack:** Next.js 15 (App Router) + MongoDB Atlas (Mongoose) + pdf-lib + jose (login) + lucide-react (icons) + nextjs-toploader (progress bar)
 
@@ -41,16 +41,35 @@ Browser (login) --> middleware.js (cookie check) --> page / API
    - `/dashboard`: totals, headcount by department, recent hires, work anniversaries
    - `/employees`: searchable, sortable, paginated table with filters, CSV export, Edit button and a row menu (view, mark active, delete)
    - `/employees/new` and `/employees/<id>/edit`: the add/edit form (one component, `EmployeeForm.jsx`)
-   - `/employees/<id>`: profile page with employment, contact and emergency contact details
-   - `/letters`: **Experience Letters** has its own sidebar section with its own employee list (search + status filter)
-5. **Experience letter:** go to **Experience Letters** in the sidebar and click **Generate letter** on an employee. A dialog asks:
-   - **Currently working:** the letter says the employee is still employed, service counted up to today.
-   - **Has left the company:** pick the **last working date**. The letter shows joining date to last working date. A checkbox lets you also save that date and mark the employee as *Resigned*.
+   - `/employees/<id>`: profile page with employment, contact and emergency contact details, and the employee's **documents**
+   - `/letters`: **Letters** has its own sidebar section with an employee list (search + status filter). Each employee has a **Generate letter** button.
+5. **Letters:** go to **Letters** in the sidebar and click **Generate letter** on an employee. The dialog asks what you want:
+   - **Experience letter**: *Currently working* (says the employee is still employed) or *Has left the company* (shows the joining and last working dates and the total service). For someone who is still active, a checkbox can also record the last working date and mark them as *Resigned*.
+   - **Termination letter**, in two kinds:
+     - **General**: standard wording, no reason is given.
+     - **With a reason**: HR writes the reason in a text box and it is printed on the letter (a blank line starts a new paragraph).
+     - Both kinds have the **effective date** (can be in the future), and an optional **additional note** paragraph.
+   - For both: the **letter date** (default today). Every letter is signed by **Bina Nadeem**, with her signature image. The job title under her name depends on the letter (as on the company's own letters): *Senior Manager Operations and Customer Relations* for experience letters, *Lead Services and Operations* for termination letters.
+   - **Preview** shows the PDF in the viewer without changing anything. **Download PDF** saves it. For a termination letter of an active employee, a checkbox can also record the exit (possible once the effective date has come).
 
-   The letter is deliberately **not** offered inside the Employees pages, and the last working date is **not** part of the add/edit form: you only need it at the moment you issue a letter.
-6. **Marking someone active again:** row menu (the three dots) > *Mark as active*. This clears the saved last working date.
+   The termination reason and the note are used only to build the letter. They are **not stored** in the database. The letter fonts support English only: if the text has other characters (such as Urdu) the dialog warns you and does not create the letter.
+   Letters are on A4 and follow the company's own letters: logo and contact details at the top (the email is a clickable link), the date on the right, the signature image, name and job title at the bottom.
+6. **Resigning or terminating (no letter needed to record it):** on the Employees list, open the row menu (three dots) and choose **Mark as resigned** or **Mark as terminated**. The employee profile has the same buttons. One dialog handles both: pick *Resignation* or *Termination*, set the last working date, and for a termination optionally type a **reason** (it is printed on the termination letter). Terminating can **download the termination letter straight away** (the box is ticked by default, untick it to skip). Use **Edit exit details** to correct the date, reason or type, and **Mark as active** to undo (this clears the exit details). Employees show a **Resigned** or **Terminated** badge, and the Employees page can filter by either.
 
 ---
+
+### Employee documents (CNIC, degrees, forms)
+
+Documents are a **flexible list**, not fixed fields: each employee can have as many as needed (up to 30), and every document has its own **type** (CNIC, Degree / Transcript, Certificate, CV, Contract, Photo, Other) and an optional **title** (e.g. "Front side", "BS Computer Science").
+
+- **On the Add employee form:** the *Documents* section lets you pick many files at once (or drag them in). A type is guessed from the file name and can be changed. They are uploaded right after the employee is saved. If one file fails, the employee is still saved and you land on their profile to retry.
+- **Later:** the profile page (and the Edit page) have a *Documents* card to **view**, **download**, **delete** and **add more** any time.
+- **Preview:** click a document's thumbnail (or **Preview**) to open it in a full-screen viewer, both **before saving** (on the Add employee form and in the Add documents dialog) and **after saving** (employee profile). Images can be clicked to zoom, PDFs open in the browser's own PDF viewer. Use the left/right arrow keys (or the side buttons) to move between documents, and **Esc** to close. The viewer also has *Open in new tab* and *Download*. On some phones the browser can't show a PDF inside the page: use *Open in new tab* there.
+- **Thumbnails:** when an image is added, the browser makes a tiny picture (about 10-15 KB) that is saved with the document, so the profile shows thumbnails without loading every full image. Documents uploaded before this feature fall back to loading the image itself. PDFs show an icon.
+- **Allowed files:** PDF, JPG, PNG, WEBP, **up to 4 MB each**. Big photos (phone cameras make 3-8 MB) are **shrunk automatically in the browser** before upload (readable CNIC/degree quality, usually under 2 MB). PDFs can't be shrunk: a PDF over 4 MB must be compressed or uploaded as photos. The 4 MB limit exists because Vercel rejects requests above 4.5 MB.
+- **Privacy:** files are stored **inside your MongoDB database** (a separate `employeedocuments` collection), never in a public folder or public URL. They can only be opened by a logged-in user, through `/api/employees/<id>/documents/<docId>`, with `no-store` caching. A file's real type is checked from its first bytes, so a program renamed to `.jpg` is rejected. Deleting an employee also deletes their documents.
+- **Add or rename a document type:** edit the list at the top of `lib/documentTypes.js`.
+- **Storage size:** the free Atlas tier has 512 MB. With shrunk photos (about 0.3-2 MB each) that is hundreds of documents. If the portal grows a lot, the files can be moved to S3 or Cloudflare R2 later: only `app/api/employees/[id]/documents/` needs to change.
 
 ### Loading experience (progress bar + skeletons)
 
@@ -73,11 +92,18 @@ lib/lockout.js                        failed-attempt counter and 15 minute lock
 lib/passwordPolicy.mjs                the password rules (server, form and seed script all use it)
 lib/duration.js                       years-months calculation + date formatting
 lib/employee.js                       clean form data + date validation
-lib/letter.js                         experience letter layout and text       <-- edit here to change the letter
-lib/letterhead.js                     letter header: band, strip and logo (vector)
+lib/letter.js                         letter layout and wording (experience + termination)  <-- edit here to change the letters
+lib/letterhead.js                     letter header: logo + contact details (edit the contact lines here)
+lib/letterAssets.js                   the logo and signature images, embedded as text (server only)
+lib/signatories.js                    who signs the letters (name + job titles)
+lib/pdfText.js                        checks/cleans text for the PDF fonts (English only)
 lib/utils.js                          small helpers (initials, downloads...)
+lib/documentTypes.js                  document types, size limit, file-name type guess
+lib/files.js                          checks a file's real type from its bytes (server)
+lib/prepareFile.js, uploadDocuments.js  shrink big photos + upload files one by one (browser)
 models/Employee.js                    employee fields (schema)                <-- add new fields here
 models/User.js, userSchema.mjs        user accounts (hashed password, role, lock, session version)
+models/EmployeeDocument.js            uploaded documents (file bytes + type, title, name, size)
 scripts/seed.mjs                      `npm run seed`: first admin / password reset
 app/layout.jsx                        root layout + Inter font
 app/globals.css                       design system (colors and components, see :root at the top)
@@ -87,15 +113,17 @@ app/(dashboard)/settings/             account details + change password
 app/(dashboard)/layout.jsx            wraps pages with sidebar + top bar
 app/(dashboard)/dashboard/            dashboard page
 app/(dashboard)/employees/            table, profile, add and edit pages
-app/(dashboard)/letters/              experience letters page (employee list + generate)
+app/(dashboard)/letters/              letters page (employee list + generate)
 app/(dashboard)/**/loading.jsx        page skeletons shown while a page loads
 app/api/login, logout                 login / logout
 app/api/account/me, password          who am I / change my password
 app/api/employees/route.js            GET list, POST add
-app/api/employees/[id]/route.js       GET, PUT (edit), PATCH (mark active), DELETE
-app/api/employees/[id]/experience-letter/route.js   POST: generates the PDF
-components/                           Sidebar, Topbar, Modal, Toast, LetterModal, EmployeeForm, Skeletons,
-                                      EmployeesProvider (shared employee list), Pagination...
+app/api/employees/[id]/route.js       GET, PUT (edit), PATCH (resigned / terminated / active), DELETE
+app/api/employees/[id]/letter/route.js              POST: generates a letter PDF (experience or termination)
+app/api/employees/[id]/documents/                   GET list, POST upload; [docId]: GET view/download, DELETE
+components/                           Sidebar, Topbar, Modal, Toast, LetterModal, ExitModal, EmployeeForm, Skeletons, DocumentPreview (viewer),
+                                      EmployeesProvider (shared employee list), Pagination,
+                                      DocumentPicker (choose many files), DocumentsCard (list/view/delete)...
 ```
 
 > `(dashboard)` is a Next.js *route group*: the brackets mean the folder name is **not** part of the URL. `app/(dashboard)/employees/page.jsx` is served at `/employees`.
@@ -124,14 +152,11 @@ The sidebar, top bar title, login protection and layout all work automatically. 
 
 ## 4. Customizing
 
-<<<<<<< HEAD
 - **Colors:** in `app/globals.css` under `:root` (e.g. `--brand` for the orange accent, `--ink` for the sidebar). Letter colors (`ORANGE`, `NAVY`) are at the top of `lib/letterhead.js`; there each channel is the hex value divided by 255.
-- **Letter text:** the `paragraphs.push(...)` lines in `lib/letter.js`.
-- **Letter design (letterhead):** the header (orange band, navy strip, PROTON / EFFECT logo) is in `lib/letterhead.js`. It was redrawn as vector shapes from the supplied design, so it stays sharp when printed. The logo word "PROTON" was traced from a small screenshot, so it is a close copy, not the original artwork. If you get the official logo as an SVG or a large PNG, send it and the logo part can be replaced with the real file. Page layout (title position, margins, signature) is in `lib/letter.js`.
-=======
-- **Colors:** in `app/globals.css` under `:root` (e.g. `--brand` for the orange accent, `--ink` for the sidebar). Letter colors are at the top of `lib/letter.js` (`BRAND`, `NAVY`, `TEAL`); there each channel is between 0 and 1 (divide the hex value by 255).
-- **Letter text:** the `paragraphs.push(...)` lines in `lib/letter.js`.
->>>>>>> origin/main
+- **Letter wording:** the paragraphs in `lib/letter.js` (`experienceParagraphs`, `terminationParagraphs`). Page layout (margins, sizes) is at the top of the same file.
+- **Letter header (logo and contact details):** `lib/letterhead.js`. Change `CONTACT` (email, social handle, website) there. The logo image is in `lib/letterAssets.js` (`LOGO`, a transparent PNG as base64).
+- **Company name in the letters:** the `COMPANY_NAME` setting in `.env.local` / Vercel. It is printed as "employed with <company>". Set it to `Proton Effect Business Solutions`.
+- **Who signs:** `lib/signatories.js` has the name and the job title for each letter type. To change the signer, edit it there and replace the signature image (transparent PNG, base64) in `SIGNATURES` in `lib/letterAssets.js`.
 - **New field** (e.g. blood group): add it to `models/Employee.js`, then to `FIELDS` in `lib/employee.js`, then add an input in `components/EmployeeForm.jsx`.
 - **Font:** Inter is loaded with `next/font` in `app/layout.jsx`. Swap it for any other Google font there.
 
@@ -156,17 +181,12 @@ The sidebar, top bar title, login protection and layout all work automatically. 
   - **Forced password change** on first login with the seeded/temporary password.
   - **Password rules:** at least 10 characters, a letter and a number, not your username, not a common password.
   - **Changing the password signs out every other browser** (the current one stays signed in).
-  - Session cookie is `httpOnly`, `sameSite=lax` and `secure` in production. Security headers (frame blocking, nosniff, HSTS...) are set in `next.config.mjs`.
+  - Session cookie is `httpOnly`, `sameSite=lax` and `secure` in production. Security headers (frame blocking, nosniff, HSTS...) are set in `next.config.mjs`. Frame blocking is `SAMEORIGIN`: other websites can't embed the portal, but the portal can show its own PDFs in the document preview.
 - **Security: what is still your job**
   - Always use HTTPS (Vercel does this for you). Keep `AUTH_SECRET` and `MONGODB_URI` private, and never commit `.env.local`.
   - The portal stores CNIC numbers, phone numbers and emergency contacts. Limit who has the admin password and the Atlas login.
   - Changing `AUTH_SECRET` signs everybody out (use this if a cookie ever leaks).
   - `scripts/seed.mjs` also works as the "forgot password" recovery, so whoever can run it against your database can take over the admin account. Treat access to `.env.local` accordingly.
   - There is one role (`admin`) for now. The `role` and `active` fields already exist in the user model, so a Users page (add HR staff, deactivate leavers) can be added later.
-- **Non-Latin names on the letter:** the built-in PDF fonts only support English (Latin) characters, so Urdu characters won't appear on the letter (accented names like "Zoë" are printed as "Zoe"). To support Urdu names you need to embed a Unicode font (with `@pdf-lib/fontkit`).
+- **Non-Latin characters on the letter:** the built-in PDF fonts only support English (Latin) characters, so Urdu characters won't appear on the letter (accented names like "Zoë" are printed as "Zoe"). To support Urdu names you need to embed a Unicode font (with `@pdf-lib/fontkit`).
 - **Backups:** the Atlas free tier has no automatic backups. Export important data from time to time.
-<<<<<<< HEAD
-- **Signature image / stamp on the letter:** not added yet (the signature is a line with the signatory's name). A signature or stamp PNG can be placed in `lib/letter.js` with `pdf.embedPng(...)`.
-=======
-- **Logo/signature on the letter:** the letter is text-only for now. A logo or signature image can be added in `lib/letter.js` with `pdf.embedPng(...)`. On Vercel it's best to embed the image in the code (base64) or fetch it from a URL.
->>>>>>> origin/main
