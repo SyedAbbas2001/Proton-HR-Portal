@@ -43,7 +43,7 @@ export default function LettersPage() {
     <>
       <PageHeader
         title="Letters"
-        description="Pick an employee and create an experience letter or a termination letter. Preview it, then download the PDF."
+        description="Pick an employee, choose the type of letter, then preview it and download the PDF."
       />
 
       <div className="card">

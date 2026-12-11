@@ -4,41 +4,89 @@ import { Download, Eye } from "lucide-react";
 import Modal from "./Modal";
 import DocumentPreview from "./DocumentPreview";
 import { useToast } from "./Toast";
-import { getDuration, formatDuration, formatDate } from "@/lib/duration";
+import { formatDate } from "@/lib/duration";
 import { toDateInput, todayInput, downloadBlob, fileSafe } from "@/lib/utils";
-import { SIGNATORY } from "@/lib/signatories";
+import { SIGNATORY, designationFor } from "@/lib/signatories";
 import { unprintableChars } from "@/lib/pdfText";
+import { LETTER_TYPES, LETTER_GROUPS, getLetterType, defaultValues, cleanValues, visibleFields } from "@/lib/letterTypes";
 
-const REASON_MAX = 1500;
-const NOTE_MAX = 800;
+// One input of the form. What fields a letter has is defined in lib/letterTypes.js.
+function Field({ f, value, onChange, employee, today }) {
+  if (f.type === "checkbox") {
+    return (
+      <label className="check">
+        <input type="checkbox" checked={Boolean(value)} onChange={(e) => onChange(e.target.checked)} />
+        <span>{f.label}</span>
+      </label>
+    );
+  }
 
-// Creates a letter for one employee: an experience letter or a termination letter.
-// Termination letters come in two kinds: general, or with a reason that HR writes here.
-// "Preview" shows the PDF without changing anything; "Download PDF" saves it (and can record the exit).
+  if (f.type === "choice") {
+    return (
+      <div>
+        <label className="label">{f.label}</label>
+        <div className="two-col">
+          {f.options.map((o) => (
+            <label key={o.value} className={`radio-card ${value === o.value ? "selected" : ""}`}>
+              <input type="radio" name={f.key} checked={value === o.value} onChange={() => onChange(o.value)} />
+              <div><b>{o.label}</b><span>{o.hint}</span></div>
+            </label>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  let input;
+  if (f.type === "select") {
+    input = (
+      <select className="select" value={value} onChange={(e) => onChange(e.target.value)}>
+        {f.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+      </select>
+    );
+  } else if (f.type === "textarea") {
+    input = <textarea className="field" rows={f.rows || 4} maxLength={f.maxLength} value={value} placeholder={f.placeholder} onChange={(e) => onChange(e.target.value)} />;
+  } else if (f.type === "date") {
+    input = (
+      <input
+        className="field" type="date" value={value} onChange={(e) => onChange(e.target.value)}
+        min={f.dateMin === "joining" ? toDateInput(employee.joiningDate) : undefined}
+        max={f.dateMax === "today" ? today : undefined}
+      />
+    );
+  } else if (f.type === "money") {
+    input = (
+      <input
+        className="field" inputMode="numeric" placeholder="e.g. 90,000"
+        value={value ? Number(value).toLocaleString("en-US") : ""}
+        onChange={(e) => onChange(e.target.value.replace(/\D/g, "").slice(0, 9))}
+      />
+    );
+  } else {
+    input = <input className="field" value={value} maxLength={f.maxLength} placeholder={f.placeholder} onChange={(e) => onChange(e.target.value)} />;
+  }
+
+  return (
+    <div>
+      <label className="label">{f.label} {f.required && <span className="req">*</span>}</label>
+      {input}
+      {(f.hint || f.type === "textarea") && (
+        <div className="hint">{f.hint}{f.type === "textarea" && f.maxLength ? ` ${value.length}/${f.maxLength}` : ""}</div>
+      )}
+    </div>
+  );
+}
+
+// Creates a letter for one employee. Pick the type, fill in the few fields it needs,
+// then Preview (changes nothing) or Download PDF.
 export default function LetterModal({ employee, onClose, onDone }) {
   const toast = useToast();
-  const joined = toDateInput(employee.joiningDate);
-  const savedLastDay = employee.status !== "active" ? toDateInput(employee.lastWorkingDate) : "";
-  const isActive = employee.status === "active";
+  const today = todayInput();
 
-  // what kind of letter
-  const [kind, setKind] = useState(employee.status === "terminated" ? "termination" : "experience");
-
-  // experience letter
-  const [expType, setExpType] = useState(savedLastDay ? "left" : "current");
-  const [lastDay, setLastDay] = useState(savedLastDay);
-  const [markResigned, setMarkResigned] = useState(true);
-
-  // termination letter
-  const [variant, setVariant] = useState("general");
-  const [effective, setEffective] = useState(employee.status === "terminated" && savedLastDay ? savedLastDay : todayInput());
-  const [reason, setReason] = useState("");
-  const [note, setNote] = useState("");
-  const [markTerminated, setMarkTerminated] = useState(true);
-
-  // letter details
-  const [letterDate, setLetterDate] = useState(todayInput());
-
+  const [typeId, setTypeId] = useState(employee.status === "terminated" ? "termination" : "experience");
+  const [valuesByType, setValuesByType] = useState({}); // what was typed, kept per letter type
+  const [letterDate, setLetterDate] = useState(today);
+  const [applyStatus, setApplyStatus] = useState(true);
   const [busy, setBusy] = useState(null); // "preview" | "download" | null
   const [error, setError] = useState("");
   const [preview, setPreview] = useState(null); // { url } while the viewer is open
@@ -46,41 +94,30 @@ export default function LetterModal({ employee, onClose, onDone }) {
   // free the temporary preview address when the viewer closes / the dialog goes away
   useEffect(() => () => preview && URL.revokeObjectURL(preview.url), [preview]);
 
-  const termination = kind === "termination";
-  // The status can only be changed once the effective date has come
-  const effectiveReached = effective && effective <= todayInput();
-  const canMarkResigned = kind === "experience" && expType === "left" && lastDay && isActive;
-  const canMarkTerminated = termination && isActive && effectiveReached;
+  const def = getLetterType(typeId);
+  const values = valuesByType[typeId] || defaultValues(def, employee, today);
+  const setValue = (key, val) =>
+    setValuesByType((prev) => ({ ...prev, [typeId]: { ...(prev[typeId] || defaultValues(def, employee, today)), [key]: val } }));
 
-  const lost = unprintableChars(termination ? reason + note : "");
-  const service = !termination && expType === "left" && lastDay && lastDay >= joined
-    ? formatDuration(getDuration(employee.joiningDate, lastDay)) : null;
-
-  function validate() {
-    if (kind === "experience" && expType === "left" && !lastDay) return "Please choose the last working date";
-    if (termination && !effective) return "Please choose the effective date of the termination";
-    if (termination && variant === "reason" && !reason.trim()) return "Please write the reason for the termination";
-    if (lost.length) return "Some characters can't be printed on the letter. Please write the text in English.";
-    return "";
-  }
+  const fields = visibleFields(def, values, employee);
+  const callout = def.callout?.(values, employee);
+  const offer = def.statusOffer?.(values, employee, today); // { status, date, label } | { note } | null
+  const typed = def.fields.filter((f) => f.type === "text" || f.type === "textarea").map((f) => values[f.key] || "").join("");
+  const lost = unprintableChars(typed);
+  const hasLeft = employee.status !== "active";
 
   // Asks the server for the PDF. Returns the file, or null after showing an error.
   async function makePdf(isPreview) {
-    const problem = validate();
+    const { error: problem } = cleanValues(def, values, employee, today);
     if (problem) { setError(problem); return null; }
+    if (lost.length) { setError("Some characters can't be printed on the letter. Please write the text in English."); return null; }
     setError("");
     setBusy(isPreview ? "preview" : "download");
 
-    const body = {
-      kind, letterDate, preview: isPreview,
-      ...(termination
-        ? { variant, effectiveDate: effective, reason, note, markTerminated: canMarkTerminated && markTerminated }
-        : { type: expType, lastWorkingDate: lastDay, markResigned: canMarkResigned && markResigned }),
-    };
     const res = await fetch(`/api/employees/${employee._id}/letter`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
+      body: JSON.stringify({ type: typeId, values, letterDate, preview: isPreview, applyStatus: Boolean(offer?.status && applyStatus) }),
     });
     setBusy(null);
     if (!res.ok) {
@@ -91,6 +128,8 @@ export default function LetterModal({ employee, onClose, onDone }) {
     return res.blob();
   }
 
+  const fileName = `${fileSafe(employee.name)}-${typeId.replace(/_/g, "-")}-letter.pdf`;
+
   async function showPreview() {
     const blob = await makePdf(true);
     if (blob) setPreview({ url: URL.createObjectURL(blob) });
@@ -99,18 +138,13 @@ export default function LetterModal({ employee, onClose, onDone }) {
   async function download() {
     const blob = await makePdf(false);
     if (!blob) return;
-    downloadBlob(blob, `${fileSafe(employee.name)}-${termination ? "termination" : "experience"}-letter.pdf`);
+    downloadBlob(blob, fileName);
 
-    const changed = (canMarkResigned && markResigned) || (canMarkTerminated && markTerminated);
-    toast(
-      `${termination ? "Termination" : "Experience"} letter downloaded` +
-        (changed ? ` and ${employee.name} marked as ${termination ? "terminated" : "resigned"}` : "")
-    );
+    const changed = Boolean(offer?.status && applyStatus);
+    toast(`${def.label} downloaded` + (changed ? ` and ${employee.name} marked as ${offer.status}` : ""));
     if (changed) onDone?.(); // the employee changed: refresh the lists
     onClose();
   }
-
-  const kindLabel = termination ? "termination letter" : "experience letter";
 
   return (
     <>
@@ -132,111 +166,40 @@ export default function LetterModal({ employee, onClose, onDone }) {
         }
       >
         {/* ---------- which letter ---------- */}
-        <div className="two-col">
-          <label className={`radio-card ${kind === "experience" ? "selected" : ""}`}>
-            <input type="radio" name="kind" checked={kind === "experience"} onChange={() => setKind("experience")} />
-            <div><b>Experience letter</b><span>Confirms the employment and the role.</span></div>
-          </label>
-          <label className={`radio-card ${termination ? "selected" : ""}`}>
-            <input type="radio" name="kind" checked={termination} onChange={() => setKind("termination")} />
-            <div><b>Termination letter</b><span>Formal notice that the employment is ending.</span></div>
-          </label>
+        <div>
+          <label className="label">Letter type</label>
+          <select className="select" value={typeId} onChange={(e) => { setTypeId(e.target.value); setError(""); }}>
+            {LETTER_GROUPS.map((g) => (
+              <optgroup key={g} label={g}>
+                {LETTER_TYPES.filter((t) => t.group === g).map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
+              </optgroup>
+            ))}
+          </select>
+          <div className="hint">{def.description}</div>
         </div>
 
-        {/* ---------- experience letter options ---------- */}
-        {!termination && (
-          <>
-            <div className="two-col">
-              <label className={`radio-card ${expType === "current" ? "selected" : ""}`}>
-                <input type="radio" name="expType" checked={expType === "current"} onChange={() => setExpType("current")} />
-                <div><b>Currently working</b><span>Says the employee is still employed.</span></div>
-              </label>
-              <label className={`radio-card ${expType === "left" ? "selected" : ""}`}>
-                <input type="radio" name="expType" checked={expType === "left"} onChange={() => setExpType("left")} />
-                <div><b>Has left the company</b><span>Shows the joining and last working dates.</span></div>
-              </label>
-            </div>
-
-            {expType === "left" && (
-              <>
-                <div>
-                  <label className="label">Last working date <span className="req">*</span></label>
-                  <input className="field" type="date" value={lastDay} min={joined} max={todayInput()} onChange={(e) => setLastDay(e.target.value)} />
-                </div>
-                {service && <div className="callout">Total service: <b>{service}</b></div>}
-                {canMarkResigned && (
-                  <label className="check">
-                    <input type="checkbox" checked={markResigned} onChange={(e) => setMarkResigned(e.target.checked)} />
-                    <span>Also save this as {employee.name}&apos;s last working date and mark them as resigned</span>
-                  </label>
-                )}
-              </>
-            )}
-          </>
+        {def.needsActive && hasLeft && (
+          <div className="callout warn">
+            {employee.name} is marked as {employee.status}. This letter describes the employment as ongoing, so it is usually not suitable.
+          </div>
         )}
 
-        {/* ---------- termination letter options ---------- */}
-        {termination && (
-          <>
-            <div className="two-col">
-              <label className={`radio-card ${variant === "general" ? "selected" : ""}`}>
-                <input type="radio" name="variant" checked={variant === "general"} onChange={() => setVariant("general")} />
-                <div><b>General</b><span>Standard wording, no specific reason is given.</span></div>
-              </label>
-              <label className={`radio-card ${variant === "reason" ? "selected" : ""}`}>
-                <input type="radio" name="variant" checked={variant === "reason"} onChange={() => setVariant("reason")} />
-                <div><b>With a reason</b><span>You write the reason, it is printed on the letter.</span></div>
-              </label>
-            </div>
+        {/* ---------- the fields of this letter ---------- */}
+        {fields.map((f) => (
+          <Field key={f.key} f={f} value={values[f.key]} onChange={(val) => setValue(f.key, val)} employee={employee} today={today} />
+        ))}
 
-            <div>
-              <label className="label">Effective date of termination <span className="req">*</span></label>
-              <input className="field" type="date" value={effective} min={joined} onChange={(e) => setEffective(e.target.value)} />
-              <div className="hint">Can be a future date. It is printed as &quot;effective ...&quot; on the letter.</div>
-            </div>
+        {callout && <div className="callout">{callout}</div>}
 
-            {variant === "reason" && (
-              <div>
-                <label className="label">Reason <span className="req">*</span></label>
-                <textarea
-                  className="field"
-                  rows={5}
-                  maxLength={REASON_MAX}
-                  value={reason}
-                  onChange={(e) => setReason(e.target.value)}
-                  placeholder="Write the reason for the termination here"
-                />
-                <div className="hint">Printed as written (leave a blank line to start a new paragraph). {reason.length}/{REASON_MAX}</div>
-              </div>
-            )}
-
-            <div>
-              <label className="label">Additional note (optional)</label>
-              <textarea
-                className="field"
-                rows={3}
-                maxLength={NOTE_MAX}
-                value={note}
-                onChange={(e) => setNote(e.target.value)}
-                placeholder="Anything else to add before the closing line"
-              />
-              <div className="hint">Added as an extra paragraph before the closing line. {note.length}/{NOTE_MAX}</div>
-            </div>
-
-            {isActive && (
-              canMarkTerminated ? (
-                <label className="check">
-                  <input type="checkbox" checked={markTerminated} onChange={(e) => setMarkTerminated(e.target.checked)} />
-                  <span>Also record this as {employee.name}&apos;s last working date and mark them as <b>terminated</b></span>
-                </label>
-              ) : (
-                <div className="callout">The employee&apos;s status can be changed once the effective date has come (use <b>Mark as terminated</b> on the Employees page then).</div>
-              )
-            )}
-          </>
+        {offer?.status && (
+          <label className="check">
+            <input type="checkbox" checked={applyStatus} onChange={(e) => setApplyStatus(e.target.checked)} />
+            <span>{offer.label}</span>
+          </label>
         )}
+        {offer?.note && <div className="callout">{offer.note}</div>}
 
-        {/* ---------- letter details (both kinds) ---------- */}
+        {/* ---------- letter details (all letters) ---------- */}
         <div className="divider" />
         <div className="two-col">
           <div>
@@ -244,7 +207,7 @@ export default function LetterModal({ employee, onClose, onDone }) {
             <input className="field" type="date" value={letterDate} onChange={(e) => setLetterDate(e.target.value)} />
           </div>
           <div className="hint" style={{ alignSelf: "end", paddingBottom: 10 }}>
-            Signed by {SIGNATORY.name}, {SIGNATORY.designations[kind]}
+            Signed by {SIGNATORY.name}, {designationFor(typeId)}
           </div>
         </div>
 
@@ -262,9 +225,9 @@ export default function LetterModal({ employee, onClose, onDone }) {
             key: "letter-preview",
             src: preview.url,
             mimeType: "application/pdf",
-            title: `Preview: ${kindLabel}`,
+            title: `Preview: ${def.label}`,
             subtitle: employee.name,
-            fileName: `${fileSafe(employee.name)}-${termination ? "termination" : "experience"}-letter.pdf`,
+            fileName,
           }]}
           index={0}
           onIndex={() => {}}

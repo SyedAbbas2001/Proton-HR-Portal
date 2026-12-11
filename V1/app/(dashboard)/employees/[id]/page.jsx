@@ -2,9 +2,12 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { Pencil } from "lucide-react";
+import { Pencil, UserMinus, UserX, UserCheck, CalendarClock } from "lucide-react";
 import PageHeader from "@/components/PageHeader";
 import StatusBadge from "@/components/StatusBadge";
+import DocumentsCard from "@/components/DocumentsCard";
+import ExitModal from "@/components/ExitModal";
+import { useToast } from "@/components/Toast";
 import { ProfilePageSkeleton } from "@/components/Skeletons";
 import { useEmployeesCache } from "@/components/EmployeesProvider";
 import { getDuration, formatDuration, formatDate } from "@/lib/duration";
@@ -23,6 +26,8 @@ export default function EmployeeProfilePage() {
   const { id } = useParams();
   const router = useRouter();
   const cache = useEmployeesCache();
+  const toast = useToast();
+  const [exitType, setExitType] = useState(null); // "resigned" | "terminated" | null (dialog closed)
 
   // Start from the shared list if this employee is already in it (instant), then refresh
   const [emp, setEmp] = useState(() => cache.employees.find((e) => e._id === id) || null);
@@ -35,6 +40,20 @@ export default function EmployeeProfilePage() {
     setEmp(await res.json());
   }, [id, router]);
   useEffect(() => { load(); }, [load]);
+
+  // After a status change: refresh this page and the shared list used by the other pages
+  const refreshAll = () => { load(); cache.reload(); };
+
+  async function reactivate() {
+    const res = await fetch(`/api/employees/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status: "active" }),
+    });
+    if (!res.ok) return toast("Could not update the employee", "error");
+    toast(`${emp.name} is active again`);
+    refreshAll();
+  }
 
   if (error) {
     return (
@@ -65,6 +84,25 @@ export default function EmployeeProfilePage() {
               <div style={{ marginTop: 10 }}><StatusBadge status={emp.status} /></div>
             </div>
             <div className="page-actions">
+              {emp.status === "active" ? (
+                <>
+                  <button className="btn btn-secondary" onClick={() => setExitType("resigned")}>
+                    <UserMinus size={16} /> Mark as resigned
+                  </button>
+                  <button className="btn btn-secondary" style={{ color: "var(--danger)" }} onClick={() => setExitType("terminated")}>
+                    <UserX size={16} /> Mark as terminated
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button className="btn btn-secondary" onClick={() => setExitType(emp.status)}>
+                    <CalendarClock size={16} /> Edit exit details
+                  </button>
+                  <button className="btn btn-secondary" onClick={reactivate}>
+                    <UserCheck size={16} /> Mark as active
+                  </button>
+                </>
+              )}
               <Link href={`/employees/${emp._id}/edit`} className="btn btn-secondary">
                 <Pencil size={16} /> Edit
               </Link>
@@ -79,10 +117,10 @@ export default function EmployeeProfilePage() {
           <div className="card-body">
             <dl className="info-grid">
               <Info label="Date of joining">{formatDate(emp.joiningDate)}</Info>
-              <Info label={emp.status === "resigned" ? "Total service" : "Service so far"}>{tenure}</Info>
+              <Info label={emp.status === "active" ? "Service so far" : "Total service"}>{tenure}</Info>
               <Info label="Designation">{emp.designation}</Info>
               <Info label="Department">{emp.department}</Info>
-              {emp.lastWorkingDate && <Info label="Last working date">{formatDate(emp.lastWorkingDate)}</Info>}
+              {emp.lastWorkingDate && <Info label={emp.status === "terminated" ? "Terminated on" : "Last working date"}>{formatDate(emp.lastWorkingDate)}</Info>}
             </dl>
           </div>
         </div>
@@ -110,6 +148,12 @@ export default function EmployeeProfilePage() {
           </div>
         </div>
       </div>
+
+      <div style={{ marginTop: 20 }}>
+        <DocumentsCard employeeId={emp._id} />
+      </div>
+
+      {exitType && <ExitModal employee={emp} initialType={exitType} onClose={() => setExitType(null)} onDone={refreshAll} />}
     </>
   );
 }

@@ -84,7 +84,7 @@ export function DashboardPageSkeleton() {
   );
   return (
     <>
-      <PageHeader title="Dashboard" description="A quick look at your." />
+      <PageHeader title="Dashboard" description="A quick look at your team." />
       <div className="stat-grid">{[0, 1, 2, 3].map(statCard)}</div>
       <div className="dash-grid">
         <div className="card">

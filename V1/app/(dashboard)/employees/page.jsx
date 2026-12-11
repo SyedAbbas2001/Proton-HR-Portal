@@ -3,11 +3,12 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   Plus, Search, Download, MoreHorizontal, ChevronUp, ChevronDown,
-  Eye, Pencil, UserCheck, Trash2,
+  Eye, Pencil, UserCheck, UserMinus, UserX, CalendarClock, Trash2,
 } from "lucide-react";
 import PageHeader from "@/components/PageHeader";
 import StatusBadge from "@/components/StatusBadge";
 import ConfirmDialog from "@/components/ConfirmDialog";
+import ExitModal from "@/components/ExitModal";
 import Pagination from "@/components/Pagination";
 import LoadError from "@/components/LoadError";
 import { EmployeesPageSkeleton } from "@/components/Skeletons";
@@ -44,22 +45,26 @@ export default function EmployeesPage() {
 
   // dialogs / menus
   const [toDelete, setToDelete] = useState(null);
+  const [exitFor, setExitFor] = useState(null); // { emp, type }: employee being resigned / terminated / edited
   const [deleting, setDeleting] = useState(false);
   const [menu, setMenu] = useState(null); // { emp, top, right }
 
   // Back to page 1 whenever the filters change
   useEffect(() => setPage(1), [search, status, dept]);
 
-  // Close the row menu on any outside click, scroll or resize
+  // Close the row menu on any outside click, scroll or resize.
+  // A scroll that started just before the menu opened (e.g. the page was still moving) is ignored.
   useEffect(() => {
     if (!menu) return;
+    const openedAt = Date.now();
     const close = () => setMenu(null);
+    const closeOnScroll = () => { if (Date.now() - openedAt > 250) setMenu(null); };
     window.addEventListener("click", close);
-    window.addEventListener("scroll", close, true);
+    window.addEventListener("scroll", closeOnScroll, true);
     window.addEventListener("resize", close);
     return () => {
       window.removeEventListener("click", close);
-      window.removeEventListener("scroll", close, true);
+      window.removeEventListener("scroll", closeOnScroll, true);
       window.removeEventListener("resize", close);
     };
   }, [menu]);
@@ -101,9 +106,10 @@ export default function EmployeesPage() {
     e.stopPropagation();
     if (menu?.emp._id === emp._id) return setMenu(null);
     const r = e.currentTarget.getBoundingClientRect();
-    // Open upwards if there isn't enough room below
-    const top = r.bottom + 190 > window.innerHeight ? r.top - 4 - 150 : r.bottom + 4;
-    setMenu({ emp, top, right: window.innerWidth - r.right });
+    const right = window.innerWidth - r.right;
+    // Not enough room below: open upwards, anchored to the button
+    if (window.innerHeight - r.bottom < 270) setMenu({ emp, bottom: window.innerHeight - r.top + 4, right });
+    else setMenu({ emp, top: r.bottom + 4, right });
   }
 
   async function reactivate(emp) {
@@ -166,6 +172,7 @@ export default function EmployeesPage() {
             <option value="all">All statuses</option>
             <option value="active">Active</option>
             <option value="resigned">Resigned</option>
+            <option value="terminated">Terminated</option>
           </select>
           <select className="select" value={dept} onChange={(e) => setDept(e.target.value)}>
             <option value="all">All departments</option>
@@ -243,15 +250,25 @@ export default function EmployeesPage() {
       </div>
 
       {menu && (
-        <div className="menu" style={{ top: menu.top, right: menu.right }} onClick={(e) => e.stopPropagation()}>
+        <div className="menu" style={{ top: menu.top, bottom: menu.bottom, right: menu.right }} onClick={(e) => e.stopPropagation()}>
           <Link href={`/employees/${menu.emp._id}`}><Eye size={16} /> View profile</Link>
-          {menu.emp.status === "resigned" && (
-            <button onClick={() => { reactivate(menu.emp); setMenu(null); }}><UserCheck size={16} /> Mark as active</button>
+          {menu.emp.status === "active" ? (
+            <>
+              <button onClick={() => { setExitFor({ emp: menu.emp, type: "resigned" }); setMenu(null); }}><UserMinus size={16} /> Mark as resigned</button>
+              <button className="danger" onClick={() => { setExitFor({ emp: menu.emp, type: "terminated" }); setMenu(null); }}><UserX size={16} /> Mark as terminated</button>
+            </>
+          ) : (
+            <>
+              <button onClick={() => { setExitFor({ emp: menu.emp, type: menu.emp.status }); setMenu(null); }}><CalendarClock size={16} /> Edit exit details</button>
+              <button onClick={() => { reactivate(menu.emp); setMenu(null); }}><UserCheck size={16} /> Mark as active</button>
+            </>
           )}
           <hr />
           <button className="danger" onClick={() => { setToDelete(menu.emp); setMenu(null); }}><Trash2 size={16} /> Delete</button>
         </div>
       )}
+
+      {exitFor && <ExitModal employee={exitFor.emp} initialType={exitFor.type} onClose={() => setExitFor(null)} onDone={reload} />}
 
       {toDelete && (
         <ConfirmDialog

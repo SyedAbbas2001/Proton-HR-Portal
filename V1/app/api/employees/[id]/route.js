@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { getSessionUser, unauthorized } from "@/lib/session";
 import { connectDB } from "@/lib/db";
 import Employee from "@/models/Employee";
-import { cleanEmployee, checkJoiningDate, isValidId } from "@/lib/employee";
+import EmployeeDocument from "@/models/EmployeeDocument";
+import { cleanEmployee, checkJoiningDate, checkLastWorkingDate, isValidId } from "@/lib/employee";
 
 const notFound = () => NextResponse.json({ error: "Employee not found" }, { status: 404 });
 
@@ -52,7 +53,10 @@ export async function PUT(req, { params }) {
   }
 }
 
-// Mark a resigned employee as active again (clears the last working date)
+// Change an employee's status. No letter is needed for this.
+//   { status: "resigned" | "terminated", lastWorkingDate: "YYYY-MM-DD" }  record that they left (or change the saved date)
+//   { status: "active" }                                                   back to work (clears the last working date)
+// A termination reason is NOT saved here: HR writes it when the termination letter is created.
 export async function PATCH(req, { params }) {
   if (!(await getSessionUser())) return unauthorized(); // login + still-active check
   const { id } = await params;
@@ -60,14 +64,21 @@ export async function PATCH(req, { params }) {
   await connectDB();
 
   const body = await req.json().catch(() => ({}));
-  if (body.status !== "active") {
-    return NextResponse.json({ error: "Only status: \"active\" is supported" }, { status: 400 });
-  }
-
   const emp = await Employee.findById(id);
   if (!emp) return notFound();
-  emp.status = "active";
-  emp.lastWorkingDate = undefined; // removes the field
+
+  if (body.status === "active") {
+    emp.status = "active";
+    emp.lastWorkingDate = undefined; // removes the field
+  } else if (body.status === "resigned" || body.status === "terminated") {
+    const problem = checkLastWorkingDate(body.lastWorkingDate, emp.joiningDate);
+    if (problem) return NextResponse.json({ error: problem }, { status: 400 });
+    emp.status = body.status;
+    emp.lastWorkingDate = new Date(body.lastWorkingDate);
+  } else {
+    return NextResponse.json({ error: 'status must be "active", "resigned" or "terminated"' }, { status: 400 });
+  }
+
   await emp.save();
   return NextResponse.json(emp);
 }
@@ -78,5 +89,7 @@ export async function DELETE(req, { params }) {
   if (!isValidId(id)) return notFound();
   await connectDB();
   const emp = await Employee.findByIdAndDelete(id);
-  return emp ? NextResponse.json({ ok: true }) : notFound();
+  if (!emp) return notFound();
+  await EmployeeDocument.deleteMany({ employee: id }); // don't leave orphaned files (CNIC scans...) behind
+  return NextResponse.json({ ok: true });
 }

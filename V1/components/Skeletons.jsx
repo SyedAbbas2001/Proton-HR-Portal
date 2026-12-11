@@ -62,7 +62,7 @@ export function EmployeesPageSkeleton() {
 export function LettersPageSkeleton() {
   return (
     <>
-      <PageHeader title="Experience letters" description="Loading employees..." />
+      <PageHeader title="Letters" description="Loading employees..." />
       <TableCardSkeleton columns={5} withAction />
     </>
   );
@@ -84,7 +84,7 @@ export function DashboardPageSkeleton() {
   );
   return (
     <>
-      <PageHeader title="Dashboard" description="A quick look at team." />
+      <PageHeader title="Dashboard" description="A quick look at your team." />
       <div className="stat-grid">{[0, 1, 2, 3].map(statCard)}</div>
       <div className="dash-grid">
         <div className="card">
@@ -130,6 +130,17 @@ export function ProfilePageSkeleton() {
         </div>
       </div>
       <div className="profile-grid">{[infoCard(0, 4), infoCard(1, 4), infoCard(2, 3)]}</div>
+      <div className="card" style={{ marginTop: 20 }}>
+        <div className="card-header"><div style={{ display: "grid", gap: 8 }}><Sk w={110} /><Sk w={250} h={10} /></div><Sk w={140} h={32} r={8} /></div>
+        <div className="card-body" style={{ paddingTop: 8, paddingBottom: 8 }}>
+          {[0, 1].map((i) => (
+            <div key={i} className="doc-row">
+              <Sk w={40} h={40} r={10} />
+              <div className="grow" style={{ display: "grid", gap: 6 }}><Sk w={180} /><Sk w={280} h={10} /></div>
+            </div>
+          ))}
+        </div>
+      </div>
     </>
   );
 }

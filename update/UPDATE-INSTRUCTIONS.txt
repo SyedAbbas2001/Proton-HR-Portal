@@ -1,0 +1,32 @@
+PROTON EFFECT HR PORTAL - UPDATE: ONE TEMPLATE FOR ALL LETTERS + LONGER PROBATION EXTENSION
+=========================================================================================
+
+What changed
+  - Every letter now follows the experience letter's template: same header, the date on the right,
+    a centered underlined title (e.g. WARNING LETTER, OFFER LETTER), the text, 'Regards,', the signature
+    image, name and job title. Removed the differences:
+      * the bank letter's address footer is gone (no letter has a footer now)
+      * no 'To,' address block and no 'Subject:' line any more
+      * all closings are 'Regards,' (no 'Sincerely' / 'Best Regards')
+      * all titles use the same style, and every letter shows the same job title under Bina Nadeem's name
+        ('Senior Manager Operations and Customer Relations', as on the experience letter).
+  - Probation extension letter: 'Extended by' now offers 1 to 12 months (was 1 to 3).
+
+HOW TO INSTALL
+  1. Close the dev server (Ctrl + C in the terminal).
+  2. Copy EVERYTHING inside the 'update' folder into your project root (the folder with package.json)
+     and choose 'Replace'.
+  3. Start again:  npm run dev
+  Nothing to delete. No npm install. No .env changes.
+
+REPLACED FILES (5)
+  ~ README.md
+  ~ lib/letter.js
+  ~ lib/letterTypes.js
+  ~ lib/letterhead.js
+  ~ lib/signatories.js
+
+NOTES
+  - To change the job title printed on the letters, edit 'designation' in lib/signatories.js.
+  - Your own edits (sidebar logo, login panel text, subtitles) are not touched by this update.
+  - This update is on top of the 'more letters' update. If unsure, use the full proton-hr-portal.zip.

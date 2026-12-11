@@ -16,7 +16,7 @@ export const NAV = [
   },
   {
     section: "Documents",
-    items: [{ label: "Experience Letters", href: "/letters", icon: FileText }],
+    items: [{ label: "Letters", href: "/letters", icon: FileText }],
   },
   {
     section: "Account",

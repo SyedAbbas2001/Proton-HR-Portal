@@ -34,4 +34,15 @@ export function checkJoiningDate(data) {
   return null;
 }
 
+// Checks a last working date (used when someone is marked as resigned or terminated).
+// Returns an error message, or null if the date is fine. It can be today or earlier, never in the future.
+export function checkLastWorkingDate(value, joiningDate) {
+  const date = new Date(value);
+  if (!value || Number.isNaN(date.getTime())) return "Please choose the last working date";
+  if (date < new Date(joiningDate)) return "Last working date cannot be before the joining date";
+  // allow "today" in any timezone, but not a date further in the future
+  if (date > new Date(Date.now() + 36 * 60 * 60 * 1000)) return "Last working date cannot be in the future";
+  return null;
+}
+
 export const isValidId = (id) => mongoose.isValidObjectId(id);

@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import PageHeader from "@/components/PageHeader";
 import EmployeeForm from "@/components/EmployeeForm";
+import DocumentsCard from "@/components/DocumentsCard";
 import { FormPageSkeleton } from "@/components/Skeletons";
 
 export default function EditEmployeePage() {
@@ -38,6 +39,10 @@ export default function EditEmployeePage() {
         description={employee.name}
       />
       <EmployeeForm employee={employee} />
+      {/* documents are saved immediately when added or deleted, independent of the Save changes button */}
+      <div style={{ maxWidth: 880, marginTop: 20 }}>
+        <DocumentsCard employeeId={employee._id} />
+      </div>
     </>
   );
 }

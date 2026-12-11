@@ -3,7 +3,9 @@ import { useState } from "react";
 import { useRouter } from "nextjs-toploader/app"; // same as next/navigation, but also shows the top progress bar
 import { useToast } from "./Toast";
 import { useEmployeesCache } from "./EmployeesProvider";
+import DocumentPicker from "./DocumentPicker";
 import { toDateInput } from "@/lib/utils";
+import { uploadDocuments } from "@/lib/uploadDocuments";
 
 const blank = {
   name: "", email: "", phone: "", cnic: "", address: "",
@@ -60,6 +62,8 @@ export default function EmployeeForm({ employee }) {
   const [form, setForm] = useState(() => fromEmployee(employee));
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
+  const [docs, setDocs] = useState([]);       // documents picked on this form (add mode only)
+  const [progress, setProgress] = useState(""); // "Uploading documents 2 of 3..."
 
   const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
   // emergencyContact is a nested object, so it needs its own handler
@@ -77,12 +81,30 @@ export default function EmployeeForm({ employee }) {
       body: JSON.stringify(form),
     });
     const data = await res.json().catch(() => ({}));
+
+    if (!res.ok) {
+      setSaving(false);
+      return setError(data.error || "Something went wrong, please try again");
+    }
+
+    // ADD mode: the employee exists now, so upload the picked documents (one by one)
+    let failedDocs = [];
+    if (!isEdit && docs.length) {
+      const result = await uploadDocuments(data._id, docs, (done, total) =>
+        setProgress(`Uploading documents ${Math.min(done + 1, total)} of ${total}...`)
+      );
+      failedDocs = result.failed;
+    }
     setSaving(false);
+    setProgress("");
 
-    if (!res.ok) return setError(data.error || "Something went wrong, please try again");
-
-    toast(isEdit ? "Changes saved" : `${form.name} added`);
     await reload(); // refresh the shared list so every page shows the change
+
+    if (failedDocs.length) {
+      toast(`${form.name} added, but ${failedDocs.length} document${failedDocs.length === 1 ? "" : "s"} could not be uploaded. Add them from the profile.`, "error");
+      return router.push(`/employees/${data._id}`);
+    }
+    toast(isEdit ? "Changes saved" : docs.length ? `${form.name} added with ${docs.length} document${docs.length === 1 ? "" : "s"}` : `${form.name} added`);
     router.push(isEdit ? `/employees/${employee._id}` : "/employees");
   }
 
@@ -130,11 +152,25 @@ export default function EmployeeForm({ employee }) {
         </Field>
       </Section>
 
+      {!isEdit && (
+        <div className="card">
+          <div className="card-header">
+            <div>
+              <h2>Documents</h2>
+              <p>CNIC, degrees, forms: add as many as you need. You can also add more later from the employee&apos;s profile.</p>
+            </div>
+          </div>
+          <div className="card-body">
+            <DocumentPicker items={docs} onChange={setDocs} disabled={saving} />
+          </div>
+        </div>
+      )}
+
       {error && <div className="alert">{error}</div>}
 
       <div className="form-actions">
         <button className="btn btn-primary" disabled={saving}>
-          {saving ? "Saving..." : isEdit ? "Save changes" : "Add employee"}
+          {saving ? progress || "Saving..." : isEdit ? "Save changes" : "Add employee"}
         </button>
         <button type="button" className="btn btn-secondary" onClick={() => router.back()}>
           Cancel

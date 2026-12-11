@@ -407,3 +407,4 @@ textarea.field { resize: vertical; min-height: 84px; font-family: inherit; }
 .divider { border-top: 1px solid var(--border); margin: 4px 0; }
 textarea.field { resize: vertical; line-height: 1.5; font-family: inherit; }
 @media (max-width: 640px) { .two-col { grid-template-columns: 1fr; } }
+.callout.warn { background: #fff6e5; color: #8a5a00; }

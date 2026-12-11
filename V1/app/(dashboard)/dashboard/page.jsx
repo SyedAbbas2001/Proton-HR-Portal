@@ -12,12 +12,13 @@ import { initials } from "@/lib/utils";
 
 const MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
 
-function StatCard({ label, value, icon: Icon, chip }) {
+function StatCard({ label, value, sub, icon: Icon, chip }) {
   return (
     <div className="card stat-card">
       <div>
         <div className="stat-label">{label}</div>
         <div className="stat-value">{value}</div>
+        {sub && <div className="stat-sub">{sub}</div>}
       </div>
       <div className={`stat-chip ${chip}`}><Icon size={20} /></div>
     </div>
@@ -30,6 +31,8 @@ export default function DashboardPage() {
   const stats = useMemo(() => {
     const now = new Date();
     const active = employees.filter((e) => e.status === "active");
+    const resigned = employees.filter((e) => e.status === "resigned").length;
+    const terminated = employees.filter((e) => e.status === "terminated").length;
 
     const joinedThisMonth = employees.filter((e) => {
       const d = new Date(e.joiningDate);
@@ -55,7 +58,7 @@ export default function DashboardPage() {
       .map(({ e, d }) => ({ e, years: now.getUTCFullYear() - d.getUTCFullYear(), day: d.getUTCDate() }))
       .sort((a, b) => a.day - b.day);
 
-    return { total: employees.length, active: active.length, joinedThisMonth, departments, recent, anniversaries, month: MONTHS[now.getUTCMonth()] };
+    return { total: employees.length, active: active.length, resigned, terminated, joinedThisMonth, departments, recent, anniversaries, month: MONTHS[now.getUTCMonth()] };
   }, [employees]);
 
   const maxDept = stats.departments[0]?.[1] || 1;
@@ -69,7 +72,7 @@ export default function DashboardPage() {
       <div className="stat-grid">
         <StatCard label="Total employees" value={stats.total} icon={Users} chip="chip-navy" />
         <StatCard label="Active" value={stats.active} icon={UserCheck} chip="chip-green" />
-        <StatCard label="Resigned" value={stats.total - stats.active} icon={UserMinus} chip="chip-gray" />
+        <StatCard label="Left the company" value={stats.resigned + stats.terminated} sub={`${stats.resigned} resigned · ${stats.terminated} terminated`} icon={UserMinus} chip="chip-gray" />
         <StatCard label="Joined this month" value={stats.joinedThisMonth} icon={UserPlus} chip="chip-brand" />
       </div>
 
