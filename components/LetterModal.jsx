@@ -206,9 +206,9 @@ export default function LetterModal({ employee, onClose, onDone }) {
             <label className="label">Letter date</label>
             <input className="field" type="date" value={letterDate} onChange={(e) => setLetterDate(e.target.value)} />
           </div>
-          <div className="hint" style={{ alignSelf: "end", paddingBottom: 10 }}>
+          {/* <div className="hint" style={{ alignSelf: "end", paddingBottom: 10 }}>
             Signed by {SIGNATORY.name}, {designationFor(typeId)}
-          </div>
+          </div> */}
         </div>
 
         {lost.length > 0 && (
